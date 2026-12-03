@@ -412,7 +412,7 @@ static void relocate_table(Mod *m, const Elf64Rela *r, uint64_t n) {
             // module is assumed; the guest TLS runtime resolves the pair.
             m->kinds[K_TLS]++;
             if (type == R_TLS_DTPMOD64) {
-                v = 1;
+                v = (uint64_t)(m - mods) + 1;  // distinct module id per module
             } else if (si && si < m->nsyms && sym_defined(m, si)) {
                 v = m->syms[si].value + (uint64_t)r[i].addend;
             } else if (si && si < m->nsyms) {
