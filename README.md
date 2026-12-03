@@ -11,16 +11,19 @@ Boot through the Horizon host to RomFS mount and the first NVN 2 graphics calls
 Render the title screen, then work toward playable sports
 Support Joy-Con 2, original Joy-Con, and DualSense motion controls
 Use a PC mouse or DualSense touchpad for Skateboarding mouse input when Joy-Con 2 is unavailable
+Add graphics, performance, and controller settings after the game runs
 Build an original launcher/setup UI on top of the reused installer backend
 Roadmap
 Fork DKB Recomp
 Create the resort branch
+Add ZBIC NSO decompression support
+Run the lifter with 0 unsupported instructions
 Add the Resort target
-Run the lifter and record unsupported instructions
 Boot to nnMain and RomFS mount
 Reach the first NVN 2 graphics call
 Render the title screen
 Add motion-controller mapping and calibration
+Add graphics, performance, and controller settings
 Build the launcher/setup UI
 License
 This project is licensed under the same license as DKB Recomp. See LICENSE.
