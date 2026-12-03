@@ -703,6 +703,8 @@ class Lifter:
                     return Insn('op', self.sc.crc(w))
                 gprs = [(p, r) for p, r in ((0, rd), (5, rn), (16, rm)) if r != 31]
                 return Insn('asm', asm=AsmInsn(w, set(), gprs))
+            if opcode == 12 and sf:  # PACGA (Rm = 31 is SP)
+                return Insn('op', set_reg(1, rd, f'pacga({X(rn)}, {XS(rm)})'))
             a, b = R(sf, rn), R(sf, rm)
             expr = {
                 2: f'udiv{size}({a}, {b})',

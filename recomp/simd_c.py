@@ -4,7 +4,7 @@
 Every encoding is decoded here at lift time and turned into C over the Cpu struct, calling the static
 inline helpers in runtime/simd.h with constant fields (sizes, lanes, ops), so clang folds the helpers'
 switches. Covers ARMv8.0-A + Crypto + CRC32 (the Switch's Cortex-A57); unallocated or later-architecture
-encodings (FP16 arithmetic, RDM, dot product, FCMA, JSCVT, ...) raise Unsupported.
+encodings (most FP16 arithmetic, RDM, FCMA, JSCVT, ...) raise Unsupported.
 """
 from lifter import COND_NAMES, Unsupported, W, X, XS, bits, extend_expr, hx, set_reg, sext
 
@@ -128,6 +128,18 @@ class SimdC:
     # ------------------------------------------------------------ top level
 
     def dp(self, w, pc):
+        if (w & 0x9fe0fc00) == 0x0e809400:  # SDOT / UDOT (vector)
+            Q, U, m, n, d = bits(w, 30, 1), bits(w, 29, 1), bits(w, 16, 5), bits(w, 5, 5), bits(w, 0, 5)
+            T = 'vu8' if U else 'vs8'
+            lanes = []
+            for e in range(4):
+                products = ' + '.join(
+                    f'(uint32_t)({VR(T, n)}[{4 * e + j}] * {VR(T, m)}[{4 * e + j}])' for j in range(4))
+                lanes.append(f'{VR("vu32", d)}[{e}] + {products}')
+            return VWr('vu32', Q, d, '((vu32){' + ', '.join(lanes) + '})')
+        if (w & 0x9ffffc00) == 0x0ef8f800:  # FABS / FNEG (vector, half precision)
+            Q, U, n, d = bits(w, 30, 1), bits(w, 29, 1), bits(w, 5, 5), bits(w, 0, 5)
+            return VWr('vu16', Q, d, f'{VR("vu16", n)} ^ 0x8000' if U else f'{VR("vu16", n)} & ~0x8000')
         op0, op1, op2, op3 = bits(w, 28, 4), bits(w, 23, 2), bits(w, 19, 4), bits(w, 10, 9)
         if op0 == 0b0100 and not (op1 & 2) and (op2 & 7) == 5 and (op3 & 0b110000011) == 0b10:
             return self.crypto_aes(w)

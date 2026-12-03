@@ -409,6 +409,15 @@ static inline uint64_t rev16_64(uint64_t v) {
 static inline uint64_t rev32_64(uint64_t v) {
     return ((uint64_t)__builtin_bswap32((uint32_t)v)) | ((uint64_t)__builtin_bswap32((uint32_t)(v >> 32)) << 32);
 }
+// PACGA: the host has no generic pointer-authentication key, so use a deterministic mix of the value and
+// modifier in the top 32 bits (the low 32 bits are zero, as on hardware). Sign/check pairs in guest code
+// therefore agree with each other, which is what the SDK's authentication sequences need.
+static inline uint64_t pacga(uint64_t a, uint64_t b) {
+    uint64_t z = a + 0x9e3779b97f4a7c15ull + (b << 6) + (b >> 2);
+    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ull;
+    z = (z ^ (z >> 27)) * 0x94d049bb133111ebull;
+    return (z ^ (z >> 31)) & 0xffffffff00000000ull;
+}
 static inline uint64_t udiv64(uint64_t a, uint64_t b) { return b ? a / b : 0; }
 static inline uint32_t udiv32(uint32_t a, uint32_t b) { return b ? a / b : 0; }
 static inline uint64_t sdiv64(uint64_t a, uint64_t b) {

@@ -6,6 +6,11 @@ from collections import Counter
 
 import lz4.block
 
+try:
+    import zbic
+except ImportError:
+    zbic = None
+
 DT_NULL, DT_NEEDED, DT_PLTRELSZ, DT_HASH, DT_STRTAB, DT_SYMTAB, DT_RELA, DT_RELASZ = 0, 1, 2, 4, 5, 6, 7, 8
 DT_STRSZ, DT_JMPREL, DT_RELACOUNT = 10, 23, 0x6FFFFFF9
 DT_RELRSZ, DT_RELR, DT_GNU_HASH = 0x23, 0x24, 0x6FFFFEF5
@@ -24,7 +29,14 @@ class Nso:
             comp_size = struct.unpack_from('<I', raw, 0x60 + i * 4)[0]
             data = raw[file_off:file_off + comp_size]
             if flags & (1 << i):
-                data = lz4.block.decompress(data, uncompressed_size=dec_size)
+                if data[:4] == b'ZBIC':
+                    if zbic is None:
+                        raise RuntimeError('ZBIC-compressed NSO segment: install the zbic Python package')
+                    data = zbic.decompress(data)
+                    if len(data) != dec_size:
+                        raise RuntimeError(f'ZBIC segment decompressed to {len(data)} bytes, expected {dec_size}')
+                else:
+                    data = lz4.block.decompress(data, uncompressed_size=dec_size)
             segs.append((mem_off, data))
         self.bss_size = struct.unpack_from('<I', raw, 0x3C)[0]
         self.text = (segs[0][0], len(segs[0][1]))
