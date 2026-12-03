@@ -20,8 +20,9 @@ uint64_t hostfn_register_observer(const char *name, GuestFn fn, uint64_t origina
 enum { DT_NULL = 0, DT_PLTRELSZ = 2, DT_HASH = 4, DT_STRTAB = 5, DT_SYMTAB = 6, DT_RELA = 7, DT_RELASZ = 8,
        DT_INIT = 12, DT_FINI = 13, DT_JMPREL = 23, DT_INIT_ARRAY = 25, DT_FINI_ARRAY = 26, DT_INIT_ARRAYSZ = 27,
        DT_FINI_ARRAYSZ = 28, DT_RELRSZ = 0x23, DT_RELR = 0x24, DT_GNU_HASH = 0x6ffffef5 };
-enum { R_ABS64 = 257, R_GLOB_DAT = 1025, R_JUMP_SLOT = 1026, R_RELATIVE = 1027 };
-enum { K_RELATIVE, K_ABS64, K_GLOB_DAT, K_JUMP_SLOT, K_COUNT };
+enum { R_ABS64 = 257, R_GLOB_DAT = 1025, R_JUMP_SLOT = 1026, R_RELATIVE = 1027, R_TLS_DTPMOD64 = 1030,
+       R_TLS_DTPREL64 = 1031 };
+enum { K_RELATIVE, K_ABS64, K_GLOB_DAT, K_JUMP_SLOT, K_TLS, K_COUNT };
 enum { STB_WEAK = 2, STT_FUNC = 2 };
 
 typedef struct { uint32_t name; uint8_t info, other; uint16_t shndx; uint64_t value, size; } Elf64Sym;
@@ -151,9 +152,33 @@ static uint64_t nso_segments(const uint8_t *raw, size_t len, const char *name, S
     return ((uint64_t)seg[2].mem_off + seg[2].size + bss + 0xFFF) & ~0xFFFull;
 }
 
-static void nso_segment(const uint8_t *raw, const Seg *s, uint8_t *dst, const char *name, int i) {
+// ZBIC segments (Switch 22.0.0+ zstd variant, e.g. Resort's main) are decompressed at setup time by
+// tools/nssr_unpack_zbic.py into "<module>.zbic-segments.bin" beside the ExeFS: magic "NSSRSEG1", three
+// little-endian u32 raw sizes (0 for non-ZBIC segments), then the raw segment bytes concatenated.
+static void zbic_segment(const char *dir, const Seg *s, uint8_t *dst, const char *name, int i) {
+    char path[1024];
+    snprintf(path, sizeof path, "%s/%s.zbic-segments.bin", dir, name);
+    size_t len;
+    uint8_t *side = read_file(path, &len);
+    if (!side)
+        rt_fatal("loader: %s segment %d is ZBIC-compressed but %s is missing (run tools/nssr_unpack_zbic.py)", name, i,
+                 path);
+    if (len < 20 || memcmp(side, "NSSRSEG1", 8)) rt_fatal("loader: %s is not a ZBIC sidecar", path);
+    uint32_t sizes[3];
+    memcpy(sizes, side + 8, sizeof sizes);
+    size_t off = 20;
+    for (int k = 0; k < i; k++) off += sizes[k];
+    if (sizes[i] != s->size || off + sizes[i] > len)
+        rt_fatal("loader: %s segment %d does not match the NSO header", path, i);
+    memcpy(dst, side + off, s->size);
+    free(side);
+}
+
+static void nso_segment(const char *dir, const uint8_t *raw, const Seg *s, uint8_t *dst, const char *name, int i) {
     if (!s->compressed) {
         memcpy(dst, raw + s->file_off, s->size);
+    } else if (s->csize >= 4 && !memcmp(raw + s->file_off, "ZBIC", 4)) {
+        zbic_segment(dir, s, dst, name, i);
     } else if (lz4_decompress(raw + s->file_off, s->csize, dst, s->size) != s->size) {
         rt_fatal("loader: %s segment %d: LZ4 data is corrupt", name, i);
     }
@@ -305,7 +330,7 @@ static void load_module(Mod *m, const char *dir, const RtLayoutEntry *lay) {
         rt_fatal("loader: cannot commit %s at %#llx", lay->name, (unsigned long long)lay->base);
     for (int i = 0; i < 3; i++) {
         if ((uint64_t)seg[i].mem_off + seg[i].size > size) rt_fatal("loader: %s segment %d exceeds the image", lay->name, i);
-        nso_segment(raw, &seg[i], (uint8_t *)(uintptr_t)(lay->base + seg[i].mem_off), lay->name, i);
+        nso_segment(dir, raw, &seg[i], (uint8_t *)(uintptr_t)(lay->base + seg[i].mem_off), lay->name, i);
         m->seg_off[i] = seg[i].mem_off;
         m->seg_size[i] = seg[i].size;
     }
@@ -381,7 +406,31 @@ static void relocate_table(Mod *m, const Elf64Rela *r, uint64_t n) {
             rt_fatal("loader: %s relocation %llu writes +%#llx, outside the data segment", m->pub.name,
                      (unsigned long long)i, (unsigned long long)r[i].off);
         uint64_t v;
-        if (type == R_RELATIVE) {
+        if (type == R_TLS_DTPREL64 || type == R_TLS_DTPMOD64) {
+            // TLS relocations (Resort's subsdk4): DTPREL is the symbol's offset inside its module's TLS
+            // block (no load base), DTPMOD the module id __tls_get_addr is handed. One TLS block per
+            // module is assumed; the guest TLS runtime resolves the pair.
+            m->kinds[K_TLS]++;
+            if (type == R_TLS_DTPMOD64) {
+                v = 1;
+            } else if (si && si < m->nsyms && sym_defined(m, si)) {
+                v = m->syms[si].value + (uint64_t)r[i].addend;
+            } else if (si && si < m->nsyms) {
+                const char *name = sym_name(m, si);
+                v = (uint64_t)r[i].addend;
+                int found = 0;
+                for (int j = 0; j < nmods && !found; j++)
+                    for (uint32_t q = 1; q < mods[j].nsyms; q++)
+                        if (sym_defined(&mods[j], q) && !strcmp(name, sym_name(&mods[j], q))) {
+                            v = mods[j].syms[q].value + (uint64_t)r[i].addend;
+                            found = 1;
+                            break;
+                        }
+                if (!found) rt_log("%s: TLS import %s is unresolved, DTPREL left as addend", m->pub.name, name);
+            } else {
+                v = (uint64_t)r[i].addend;
+            }
+        } else if (type == R_RELATIVE) {
             m->kinds[K_RELATIVE]++;
             v = base + (uint64_t)r[i].addend;
         } else {
@@ -626,7 +675,7 @@ static void check_segments(const char *dir) {
         for (int s = 0; s < 2; s++) {
             uint8_t *buf = malloc(seg[s].size ? seg[s].size : 1);
             if (!buf) rt_fatal("probe: allocation");
-            nso_segment(raw, &seg[s], buf, m->pub.name, s);
+            nso_segment(dir, raw, &seg[s], buf, m->pub.name, s);
             patch_range(m->pub.name, seg[s].mem_off, seg[s].size, buf, m->pub.size, NULL);   // the mods' bytes are expected
             if (memcmp(buf, (const void *)(uintptr_t)(m->pub.base + seg[s].mem_off), seg[s].size)) same = 0;
             free(buf);

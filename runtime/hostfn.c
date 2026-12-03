@@ -415,3 +415,61 @@ static void ov_longjmp(Cpu *c) {
 }
 HOST_OVERRIDE("longjmp", ov_longjmp);
 HOST_OVERRIDE("_longjmp", ov_longjmp);
+
+// Resort's sdk heap locks a pthread_mutex_t whose guest implementation (in a subsdk) aborts before its
+// thread/TLS state exists. Host-side recursive mutexes keyed by the guest address stand in for the pthread
+// mutex family; statically zero-initialised guest mutexes work without an init call.
+#define PMUTEX_SLOTS 512
+static struct { uint64_t addr; void *owner; uint32_t depth; } pmutexes[PMUTEX_SLOTS];
+static PlatMutex pmutex_lock = PLAT_MUTEX_INIT;
+
+static int pmutex_try(Cpu *c, uint64_t addr) {
+    plat_mutex_lock(&pmutex_lock);
+    int ok = 0;
+    for (int i = 0; i < PMUTEX_SLOTS; i++) {
+        if (!pmutexes[i].addr) pmutexes[i].addr = addr;
+        if (pmutexes[i].addr == addr) {
+            if (!pmutexes[i].owner || pmutexes[i].owner == c->thread) {
+                pmutexes[i].owner = c->thread;
+                pmutexes[i].depth++;
+                ok = 1;
+            }
+            break;
+        }
+    }
+    plat_mutex_unlock(&pmutex_lock);
+    return ok;
+}
+
+static void ov_pthread_mutex_lock(Cpu *c) {
+    while (!pmutex_try(c, c->x[0])) {
+        int away = kern_core_away();
+        plat_sleep_ms(1);
+        kern_core_back(&away);
+    }
+    c->x[0] = 0;
+}
+static void ov_pthread_mutex_trylock(Cpu *c) { c->x[0] = pmutex_try(c, c->x[0]) ? 0 : 16; }   // EBUSY
+static void ov_pthread_mutex_unlock(Cpu *c) {
+    plat_mutex_lock(&pmutex_lock);
+    for (int i = 0; i < PMUTEX_SLOTS; i++)
+        if (pmutexes[i].addr == c->x[0] && pmutexes[i].owner == c->thread && !--pmutexes[i].depth)
+            pmutexes[i].owner = NULL;
+    plat_mutex_unlock(&pmutex_lock);
+    c->x[0] = 0;
+}
+static void ov_pthread_mutex_init(Cpu *c) {
+    plat_mutex_lock(&pmutex_lock);
+    for (int i = 0; i < PMUTEX_SLOTS; i++)
+        if (!pmutexes[i].addr || pmutexes[i].addr == c->x[0]) {
+            pmutexes[i] = (typeof(pmutexes[i])){c->x[0], NULL, 0};
+            break;
+        }
+    plat_mutex_unlock(&pmutex_lock);
+    c->x[0] = 0;
+}
+HOST_OVERRIDE("pthread_mutex_lock", ov_pthread_mutex_lock);
+HOST_OVERRIDE("pthread_mutex_trylock", ov_pthread_mutex_trylock);
+HOST_OVERRIDE("pthread_mutex_unlock", ov_pthread_mutex_unlock);
+HOST_OVERRIDE("pthread_mutex_init", ov_pthread_mutex_init);
+HOST_OVERRIDE("pthread_mutex_destroy", ov_pthread_mutex_init);
