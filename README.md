@@ -6,7 +6,7 @@ This project is forked from [DKB Recomp](https://github.com/Lucas-blip-png/dkb-p
 
 This is an AI-assisted project, like DKB Recomp.
 
-> **Status:** Early development. This is not playable yet and there is no release.
+> **Status:** Early development. This is not playable yet and there is no release. The game currently boots to `nnMain`, mounts RomFS, initializes the NVN graphics device, and opens a window, then crashes during early graphics/resource initialization.
 
 ## Important
 
@@ -21,6 +21,8 @@ No game files are included, and none ever will be. You will need your own copy o
 - Use a PC mouse or DualSense touchpad for Skateboarding mouse input when Joy-Con 2 is unavailable
 - Add graphics, performance, and controller settings after the game runs
 - Build an original launcher/setup UI on top of the reused installer backend
+- Accept both `.nup` files and ExeFS/RomFS folders in setup
+- Add mod support and a GameBanana mod browser to the launcher later
 
 ## Roadmap
 
@@ -28,9 +30,12 @@ No game files are included, and none ever will be. You will need your own copy o
 - [x] Create the `resort` branch
 - [x] Add ZBIC NSO decompression support
 - [x] Run the lifter with 0 unsupported instructions
+- [x] Pack RomFS
+- [x] Compile the generated C
+- [x] Boot to `nnMain` and RomFS mount
+- [x] Reach the first NVN 2 graphics calls
+- [x] Open a game window
 - [ ] Add the Resort target
-- [ ] Boot to `nnMain` and RomFS mount
-- [ ] Reach the first NVN 2 graphics call
 - [ ] Render the title screen
 - [ ] Add motion-controller mapping and calibration
 - [ ] Add graphics, performance, and controller settings
