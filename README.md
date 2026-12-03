@@ -1,29 +1,41 @@
-NSSR Recomp
-Static recompilation of Nintendo Switch Sports Resort (Nintendo Switch 2) to native Windows.
-This project is forked from DKB Recomp by Lucas-blip-png and contributors, which is built on TotK Recomp. All credit for the original recompilation runtime, lifter, Horizon host, Vulkan backend, and installer backend goes to those projects and their contributors.
+# NSSR Recomp
+
+Static recompilation of *Nintendo Switch Sports Resort* (Nintendo Switch 2) to native Windows.
+
+This project is forked from [DKB Recomp](https://github.com/Lucas-blip-png/dkb-pc-recomp) by Lucas-blip-png and contributors, which is built on TotK Recomp. All credit for the original recompilation runtime, lifter, Horizon host, Vulkan backend, and installer backend goes to those projects and their contributors.
+
 This is an AI-assisted project, like DKB Recomp.
-Status: Early development. This is not playable yet and there is no release.
-Important
-No game files are included, and none ever will be. You will need your own copy of Nintendo Switch Sports Resort, dumped from your own console. Instructions for obtaining those files will not be provided.
-Goals
-Retarget the DKB Recomp runtime from Donkey Kong Bananza to Nintendo Switch Sports Resort
-Boot through the Horizon host to RomFS mount and the first NVN 2 graphics calls
-Render the title screen, then work toward playable sports
-Support Joy-Con 2, original Joy-Con, and DualSense motion controls
-Use a PC mouse or DualSense touchpad for Skateboarding mouse input when Joy-Con 2 is unavailable
-Add graphics, performance, and controller settings after the game runs
-Build an original launcher/setup UI on top of the reused installer backend
-Roadmap
-Fork DKB Recomp
-Create the resort branch
-Add ZBIC NSO decompression support
-Run the lifter with 0 unsupported instructions
-Add the Resort target
-Boot to nnMain and RomFS mount
-Reach the first NVN 2 graphics call
-Render the title screen
-Add motion-controller mapping and calibration
-Add graphics, performance, and controller settings
-Build the launcher/setup UI
-License
-This project is licensed under the same license as DKB Recomp. See LICENSE.
+
+> **Status:** Early development. This is not playable yet and there is no release.
+
+## Important
+
+No game files are included, and none ever will be. You will need your own copy of *Nintendo Switch Sports Resort*, dumped from your own console. Instructions for obtaining those files will not be provided.
+
+## Goals
+
+- Retarget the DKB Recomp runtime from *Donkey Kong Bananza* to *Nintendo Switch Sports Resort*
+- Boot through the Horizon host to RomFS mount and the first NVN 2 graphics calls
+- Render the title screen, then work toward playable sports
+- Support Joy-Con 2, original Joy-Con, and DualSense motion controls
+- Use a PC mouse or DualSense touchpad for Skateboarding mouse input when Joy-Con 2 is unavailable
+- Add graphics, performance, and controller settings after the game runs
+- Build an original launcher/setup UI on top of the reused installer backend
+
+## Roadmap
+
+- [x] Fork DKB Recomp
+- [x] Create the `resort` branch
+- [x] Add ZBIC NSO decompression support
+- [x] Run the lifter with 0 unsupported instructions
+- [ ] Add the Resort target
+- [ ] Boot to `nnMain` and RomFS mount
+- [ ] Reach the first NVN 2 graphics call
+- [ ] Render the title screen
+- [ ] Add motion-controller mapping and calibration
+- [ ] Add graphics, performance, and controller settings
+- [ ] Build the launcher/setup UI
+
+## License
+
+This project is licensed under the same license as DKB Recomp. See [LICENSE](LICENSE).
