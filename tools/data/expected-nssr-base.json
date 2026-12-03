@@ -1,0 +1,17 @@
+{
+  "_comment": "Nintendo Switch Sports Resort base-game ExeFS reported by Carter on 2026-12-03. Hashes and one file count only; no game data. Title ID and display version still need local confirmation before this is pinned as a supported target.",
+  "title_id": "04008E001F098000",
+  "display_version": "base-unconfirmed",
+  "romfs_file_count": 47920,
+  "exefs_sha256": {
+    "main": "6361d766aa1b0658cec49f0b1c8928ffd323ca1d4836cabcff38dc93ab31b736",
+    "main.npdm": "effe9e6c4d7cf7f0f98af282da6a1a4a52787d5ee54f8ca8798c392e9b386abd",
+    "rtld": "ecc7520952255e5749fe01d8726ecdec1e6ef69845cfd95f113109f79432d803",
+    "sdk": "f9286045ed905d2dccb5f13323f0312b4fd108766bc61ecf4cea73b4207f218e",
+    "subsdk0": "0b63d94da127456f7ecc9cf598f9896e235c3645386866348cdee05097ae0160",
+    "subsdk1": "ef275c8cad0b61bef3d0268935abcca4e824e1a60abc37660ba2c5e9da6b3a49",
+    "subsdk2": "b0f85eec82c5fb83a6a52d31d5fff9731eac46f5efacda457e226a682b146112",
+    "subsdk3": "2141ebee39b57f60e22969b88d7136992a2771560a5328242715c91d4c739d2f",
+    "subsdk4": "c772587bd43bb39571e62654f3e35e88cc0c0b32b1437342c800abb43bdee455"
+  }
+}
