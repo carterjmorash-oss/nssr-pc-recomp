@@ -205,7 +205,10 @@ NVN_API(nvnDeviceGetInteger) {
     int *out = arg_p(c, 2);
     if (w >= sizeof devinfo / sizeof *devinfo) rt_fatal("nvn: unsupported NVN device property %#x", w);
     // Update 458752's graphics initializer (main+0x5c61ac) rejects the base ABI before creating its device singleton.
-    *out = w == NVN_DEVICE_INFO_API_MINOR_VERSION && !strcmp(rt_game_target, "dkb458752") ? 30 : devinfo[w];
+    // Resort's graphics initializer (main+0x2216c0) likewise requires minor >= 40 before creating its frame object.
+    *out = w == NVN_DEVICE_INFO_API_MINOR_VERSION && !strcmp(rt_game_target, "dkb458752") ? 30
+         : w == NVN_DEVICE_INFO_API_MINOR_VERSION && !strcmp(rt_game_target, "nssr-base") ? 40
+         : devinfo[w];
     // Entries the table leaves at 0 are defaults, not measured values; list each asked enum once.
     static volatile uint32_t zero_seen[4];
     if (!devinfo[w] && !(__atomic_fetch_or(&zero_seen[w / 32], 1u << (w % 32), __ATOMIC_RELAXED) & (1u << (w % 32))))
