@@ -1228,7 +1228,25 @@ static void ov_query_aoc_cache(Cpu *c) {
 }
 HOST_OVERRIDE("_ZN2nn2fs17MountAddOnContentEPKciPvm", ov_mount_aoc);
 HOST_OVERRIDE("_ZN2nn2fs19UnmountAddOnContentEPKc", ov_unmount_aoc);
+// nn::Result MountSystemData(const char *mount, nn::ncm::SystemDataId, void *buffer, size_t size):
+// Resort mounts system data during boot; the host has no system data, so mount an empty temp
+// directory under that name and log the id, instead of falling through to fsp-srv.
+static void ov_mount_system_data(Cpu *c) {
+    const char *name = arg_p(c, 0);
+    rt_log("fs MountSystemData %s: id %#llx (empty mount)", name ? name : "(null)",
+           (unsigned long long)arg_x(c, 1));
+    ret_x(c, mount_temp(name));
+}
+HOST_OVERRIDE("_ZN2nn2fs15MountSystemDataEPKcNS_3ncm12SystemDataIdEPvm", ov_mount_system_data);
 HOST_OVERRIDE("_ZN2nn2fs31QueryMountAddOnContentCacheSizeEPmi", ov_query_aoc_cache);
+// nn::Result QueryMountSystemDataCacheSize(u64 *out, nn::ncm::SystemDataId): no cache, same as above.
+// Resort asks during boot; without this the guest SDK falls through to fsp-srv, which the host has none of.
+static void ov_query_system_data_cache(Cpu *c) {
+    uint64_t *out = arg_p(c, 0);
+    if (out) *out = 0;
+    ret_x(c, out ? 0 : FS_R_INVALID);
+}
+HOST_OVERRIDE("_ZN2nn2fs29QueryMountSystemDataCacheSizeEPmNS_3ncm12SystemDataIdE", ov_query_system_data_cache);
 HOST_OVERRIDE(S_UNMOUNT, ov_unmount);
 HOST_OVERRIDE(S_COMMIT, ov_commit);
 HOST_OVERRIDE(S_CREATE_CACHE, ov_create_cache);
