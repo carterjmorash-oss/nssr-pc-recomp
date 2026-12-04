@@ -419,7 +419,7 @@ HOST_OVERRIDE("_longjmp", ov_longjmp);
 // Resort's sdk heap locks a pthread_mutex_t whose guest implementation (in a subsdk) aborts before its
 // thread/TLS state exists. Host-side recursive mutexes keyed by the guest address stand in for the pthread
 // mutex family; statically zero-initialised guest mutexes work without an init call.
-#define PMUTEX_SLOTS 512
+#define PMUTEX_SLOTS 8192
 static struct { uint64_t addr; void *owner; uint32_t depth; } pmutexes[PMUTEX_SLOTS];
 static PlatMutex pmutex_lock = PLAT_MUTEX_INIT;
 
@@ -473,3 +473,9 @@ HOST_OVERRIDE("pthread_mutex_trylock", ov_pthread_mutex_trylock);
 HOST_OVERRIDE("pthread_mutex_unlock", ov_pthread_mutex_unlock);
 HOST_OVERRIDE("pthread_mutex_init", ov_pthread_mutex_init);
 HOST_OVERRIDE("pthread_mutex_destroy", ov_pthread_mutex_init);
+static void ov_nn_lock_mutex(Cpu *c) { ov_pthread_mutex_lock(c); }
+static void ov_nn_unlock_mutex(Cpu *c) { ov_pthread_mutex_unlock(c); }
+static void ov_nn_try_lock_mutex(Cpu *c) { c->x[0] = pmutex_try(c, c->x[0]) ? 1 : 0; }
+HOST_OVERRIDE("_ZN2nn2os9LockMutexEPNS0_9MutexTypeE", ov_nn_lock_mutex);
+HOST_OVERRIDE("_ZN2nn2os11UnlockMutexEPNS0_9MutexTypeE", ov_nn_unlock_mutex);
+HOST_OVERRIDE("_ZN2nn2os12TryLockMutexEPNS0_9MutexTypeE", ov_nn_try_lock_mutex);

@@ -70,12 +70,29 @@ static void pl_handler(IpcSession *s, const IpcRequest *rq, IpcResponse *rs) {
     rs->result = 0;
 }
 
+// chat:u (voice chat): Resort opens it during boot. The host has no voice
+// chat; log each command, zero output buffers and succeed for now.
+static void chat_handler(IpcSession *s, const IpcRequest *rq, IpcResponse *rs) {
+    (void)s;
+    rt_log("ipc: chat:u command %u (data %u bytes, x%u a%u b%u w%u)", rq->cmd,
+           rq->data_size, rq->nx, rq->na, rq->nb, rq->nw);
+    for (unsigned i = 0; i < rq->nb; i++)
+        memset(ipc_guest(rq->b[i].addr, rq->b[i].size), 0, rq->b[i].size);
+    for (unsigned i = 0; i < rq->nw; i++)
+        memset(ipc_guest(rq->w[i].addr, rq->w[i].size), 0, rq->w[i].size);
+    uint64_t z = 0;
+    IPC_OUT(rs, z);
+    IPC_OUT(rs, z);
+    rs->result = 0;
+}
+
 // Services sm: hands out. Anything else is a named fatal.
 static const struct { const char *name; IpcHandler handler; } services[] = {
     {"audren:u", audren_manager_handler},
     {"aud:u", aud_user_handler},   // Switch 2: the way the SDK reaches audren:u
     {"mii:e", mii_handler},
     {"pl:u", pl_handler},
+    {"chat:u", chat_handler},
 };
 
 static volatile int32_t g_live;

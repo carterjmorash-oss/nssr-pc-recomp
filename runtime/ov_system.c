@@ -273,6 +273,19 @@ static void ov_set_balance(Cpu *c) {
     plat_mutex_unlock(&lock);
 }
 
+// Result nn::chat::Initialize(): no voice chat on the host
+static void ov_chat_initialize(Cpu *c) { ret_x(c, 0); }
+
+// Result GetPseudoDeviceId(util::Uuid *out): one fixed pseudo device id
+static void ov_pseudo_device_id(Cpu *c) {
+    static const uint8_t uuid[16] = {0x6e, 0x73, 0x73, 0x72, 0x2d, 0x70, 0x63, 0x2d,
+                                     0x72, 0x65, 0x63, 0x6f, 0x6d, 0x70, 0x00, 0x01};
+    void *out = arg_p(c, 0);
+    if (!out) { ret_x(c, 1); return; }
+    memcpy(out, uuid, sizeof uuid);
+    ret_x(c, 0);
+}
+
 // TimeSpan GetProgramTotalActiveTime(): nanoseconds since the process started
 static void ov_active_time(Cpu *c) {
     ret_x(c, rt_ticks_to_ns(rt_ticks() - start_ticks));
@@ -723,6 +736,14 @@ static void ov_snapshot_create(Cpu *c) {
     ret_x(c, 0);
 }
 
+// Result GetDeviceLocationName(LocationName *out)
+static void ov_device_location(Cpu *c) {
+    char *out = arg_p(c, 0);
+    if (!out) { ret_x(c, TIME_R_INVALID); return; }
+    location_name(out);
+    ret_x(c, 0);
+}
+
 // Result CalculateSpanBetween(TimeSpan *out, const ClockSnapshot &a, const ClockSnapshot &b): nanoseconds
 static void ov_span_between(Cpu *c) {
     int64_t *out = arg_p(c, 0);
@@ -867,6 +888,8 @@ HOST_OVERRIDE("_ZN2nn2oe21TryPopLaunchParameterEPmPvm", ov_launch_parameter);
 HOST_OVERRIDE("_ZN2nn2oe24GetExpectedVolumeBalanceEPfS1_", ov_get_balance);
 HOST_OVERRIDE("_ZN2nn2oe24SetExpectedVolumeBalanceEff", ov_set_balance);
 HOST_OVERRIDE("_ZN2nn2oe25GetProgramTotalActiveTimeEv", ov_active_time);
+HOST_OVERRIDE("_ZN2nn2oe17GetPseudoDeviceIdEPNS_4util4UuidE", ov_pseudo_device_id);
+HOST_OVERRIDE("_ZN2nn4chat10InitializeEv", ov_chat_initialize);
 HOST_OVERRIDE("_ZN2nn2oe38SetUserInactivityDetectionTimeExtendedEb", ov_inactivity_extended);
 HOST_OVERRIDE("_ZN2nn2oe44SetUserInactivityDetectionTimeExtendedUnsafeEb", ov_inactivity_extended);
 HOST_OVERRIDE("_ZN2nn2oe17FinishStartupLogoEv", ov_finish_logo);
@@ -922,6 +945,7 @@ HOST_OVERRIDE("_ZN2nn4time18ToPosixTimeFromUtcERKNS0_12CalendarTimeE", ov_to_pos
 HOST_OVERRIDE("_ZN2nn4time13ClockSnapshotC1Ev", ov_snapshot_init);
 HOST_OVERRIDE("_ZN2nn4time13ClockSnapshot29CreateWithStandardSystemClockEPS1_", ov_snapshot_create);
 HOST_OVERRIDE("_ZN2nn4time20CalculateSpanBetweenEPNS_8TimeSpanERKNS0_13ClockSnapshotES5_", ov_span_between);
+HOST_OVERRIDE("_ZN2nn4time21GetDeviceLocationNameEPNS0_12LocationNameE", ov_device_location);
 HOST_OVERRIDE("_ZN2nn4time48CalculateStandardUserSystemClockDifferenceByUserERKNS0_13ClockSnapshotES3_",
               ov_user_difference);
 
