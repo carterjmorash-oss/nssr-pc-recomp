@@ -4,6 +4,7 @@
 // and the service table. The SDK client code runs unchanged: requests are read from the calling thread's message
 // buffer (TLR, or the user buffer of 0x22) and answered in place. Unknown ports, services and commands stop with their
 // name and id instead of returning a fake success. Also --probe-ipc.
+#include <windows.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -41,12 +42,31 @@ static void mii_handler(IpcSession *s, const IpcRequest *rq, IpcResponse *rs) {
 // fonts; log each command, zero output buffers and succeed for now.
 static void pl_handler(IpcSession *s, const IpcRequest *rq, IpcResponse *rs) {
     (void)s;
-    rt_log("ipc: pl:u command %u (data %u bytes, x%u a%u b%u w%u)", rq->cmd,
-           rq->data_size, rq->nx, rq->na, rq->nb, rq->nw);
+    rt_log("ipc: pl:u command %u (data %u bytes, x%u a%u b%u w%u, words %08x %08x %08x)",
+           rq->cmd, rq->data_size, rq->nx, rq->na, rq->nb, rq->nw,
+           rq->data_size >= 4 ? *(const uint32_t *)(rq->data) : 0,
+           rq->data_size >= 8 ? *(const uint32_t *)(rq->data + 4) : 0,
+           rq->data_size >= 12 ? *(const uint32_t *)(rq->data + 8) : 0);
+    ipc_backtrace();
     for (unsigned i = 0; i < rq->nb; i++)
         memset(ipc_guest(rq->b[i].addr, rq->b[i].size), 0, rq->b[i].size);
     for (unsigned i = 0; i < rq->nw; i++)
         memset(ipc_guest(rq->w[i].addr, rq->w[i].size), 0, rq->w[i].size);
+    if (rq->cmd == 2010 || rq->cmd == 2000) {
+        static uint8_t font_buf[0x10000];
+        static void *low_buf;
+        if (!low_buf)
+            low_buf = VirtualAlloc((void *)(uintptr_t)0x60000000, 0x10000,
+                                   MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+        uint64_t state = 1;
+        uint64_t addr = (uint64_t)(uintptr_t)(low_buf ? low_buf : font_buf);
+        uint64_t size = sizeof font_buf;
+        uint64_t zero = 0;
+        IPC_OUT(rs, state);
+        IPC_OUT(rs, addr);
+        IPC_OUT(rs, size);
+        IPC_OUT(rs, zero);
+    }
     rs->result = 0;
 }
 
