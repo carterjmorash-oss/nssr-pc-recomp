@@ -53,7 +53,9 @@ Lowered *lower(const uint8_t *control, const uint8_t *code) {
     }
     const auto lowered = Shader::Ampere::LowerToMaxwell(native, "full");
     if (!lowered) {
-        rt_log("nvn2: Ampere lowering failed at +%#x: %.*s", lowered.error_offset, (int)lowered.error.size(),
+        const uint32_t at = lowered.error_offset / 16;
+        rt_log("nvn2: Ampere lowering failed at +%#x (opcode %#x): %.*s", lowered.error_offset,
+               at < native.size() ? native[at].Bits(0, 12) : 0, (int)lowered.error.size(),
                lowered.error.data());
         return nullptr;
     }
