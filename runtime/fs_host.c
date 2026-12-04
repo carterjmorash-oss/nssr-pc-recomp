@@ -1054,7 +1054,45 @@ static uint32_t delete_recursive(const char *path) {
 }
 
 static uint32_t open_directory(uint64_t *out, const char *path, int mode) {
-    if (romfs_owns(path)) rt_fatal("fs: OpenDirectory on the RomFS (%s) is not implemented", path);
+    if (romfs_owns(path)) {
+        if (!out || mode < 1 || mode > 3) return FS_R_INVALID_ARGUMENT;
+        const char *rel = strstr(path, ":/");
+        rel = rel ? rel + 2 : path;
+        char prefix[PATH_CAP];
+        snprintf(prefix, sizeof prefix, "%s%s", rel, *rel && rel[strlen(rel) - 1] != '/' ? "/" : "");
+        Listing l = {0};
+        for (uint64_t i = 0, n = romfs_file_count(); i < n; i++) {
+            uint64_t size = 0;
+            const char *name = romfs_entry(i, NULL, &size);
+            if (!name) continue;
+            if (*name == '/') name++;
+            size_t plen = strlen(prefix);
+            if (strncmp(name, prefix, plen)) continue;
+            const char *rest = name + plen;
+            if (!*rest) continue;
+            const char *slash = strchr(rest, '/');
+            char comp[769];
+            size_t clen = slash ? (size_t)(slash - rest) : strlen(rest);
+            if (!clen || clen >= sizeof comp) continue;
+            memcpy(comp, rest, clen);
+            comp[clen] = 0;
+            int dup = 0;
+            for (int j = 0; j < l.n; j++)
+                if (!strcmp(l.e[j].name, comp)) { dup = 1; break; }
+            if (!dup)
+                listing_add(comp, slash ? PLAT_FS_DIR : PLAT_FS_FILE, slash ? 0 : size, &l);
+        }
+        plat_mutex_lock(&lock);
+        for (int i = 0; i < NDIRS; i++)
+            if (!dirs[i].used) {
+                dirs[i] = (Dir){l.e, l.n, 0, mode, 1};
+                *out = DIR_BASE + (uint64_t)i;
+                plat_mutex_unlock(&lock);
+                return 0;
+            }
+        plat_mutex_unlock(&lock);
+        rt_fatal("fs: host directory handle table full (%d)", NDIRS);
+    }
     if (aoc_owns(path)) rt_fatal("fs: OpenDirectory on add-on content (%s) is not implemented", path);
     char p[PATH_CAP];
     uint32_t r = host_path(path, p, sizeof p);

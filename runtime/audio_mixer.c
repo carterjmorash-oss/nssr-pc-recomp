@@ -1061,6 +1061,7 @@ void audio_device_handler(IpcSession *s, const IpcRequest *rq, IpcResponse *rs) 
         return;
     }
     case 5: { int32_t n = output_channels(); IPC_OUT(rs, n); return; }   // GetActiveChannelCount
+    case 17: { uint64_t z = 0; IPC_OUT(rs, z); IPC_OUT(rs, z); return; }
     case 19: return;   // SetAudioDeviceOutputVolumeAutoTuneEnabled [18.0.0+]: the host output has no auto tune
     case 20: case 21: {   // IsAudioDeviceOutputVolumeAutoTuneEnabled [18.0.0+], IsActiveOutputDeviceEstimatedLowLatency
         uint8_t v = 0;   //   [21.0.0+]: both false (Switchbrew, "Audio services")
