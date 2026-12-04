@@ -178,6 +178,12 @@ static void ov_jcms_states(Cpu *c) {
     ret_x(c, 0);
 }
 
+static void ov_jcms_states_detail(Cpu *c) {
+    int32_t *count = arg_p(c, 0);
+    if (count) *count = 0;
+    ret_x(c, 0);
+}
+
 static void ov_initialize_keyboard(Cpu *c) {
     (void)c;
     plat_mutex_lock(&lock);
@@ -592,6 +598,9 @@ HOST_OVERRIDE("_ZN2nn3hid25InitializeVibrationDeviceERKNS0_21VibrationDeviceHand
 HOST_OVERRIDE("_ZN2nn3hid22GetVibrationDeviceInfoEPNS0_19VibrationDeviceInfoERKNS0_21VibrationDeviceHandleE", ov_vib_info);
 HOST_OVERRIDE("_ZN2nn3hid21InitializeTouchScreenEv", ov_touch_init);
 HOST_OVERRIDE("_ZN2nn3hid19GetTouchScreenStateILm1EEEvPNS0_16TouchScreenStateIXT_EEE", ov_touch_state1);
+HOST_OVERRIDE("_ZN2nn3hid20GetNpadJoyAssignmentERKj", ov_joy_assignment);
+HOST_OVERRIDE("_ZN2nn3hid13EnableNpadImuEPvm", ov_joy_assignment);
+HOST_OVERRIDE("_ZN2nn3hid22InitializeSensorFusionEPvm", ov_joy_assignment);
 HOST_OVERRIDE("_ZN2nn3hid28SetNpadJoyAssignmentModeDualERKj", ov_joy_assignment);
 HOST_OVERRIDE("_ZN2nn3hid30SetNpadJoyAssignmentModeSingleERKjNS0_17NpadJoyDeviceTypeE", ov_joy_assignment);
 HOST_OVERRIDE("_ZN2nn3hid23MergeSingleJoyAsDualJoyERKjS2_", ov_joy_assignment);
@@ -615,6 +624,9 @@ HOST_OVERRIDE("_ZN2nn3hid12FinalizeJcmsEv", ov_jcms_idle);
 HOST_OVERRIDE("_ZN2nn3hid9StartJcmsERKNS0_10JcmsHandleE", ov_jcms_idle);
 HOST_OVERRIDE("_ZN2nn3hid8StopJcmsERKNS0_10JcmsHandleE", ov_jcms_idle);
 HOST_OVERRIDE("_ZN2nn3hid13GetJcmsStatesEPNS0_9JcmsStateEiRKNS0_10JcmsHandleE", ov_jcms_states);
+HOST_OVERRIDE("_ZN2nn3hid6detail13GetJcmsStatesEPiPNS0_9JcmsStateEiRKNS0_10JcmsHandleE", ov_jcms_states_detail);
+HOST_OVERRIDE("_ZN2nn3hid6detail12GetJcmsStateEPNS0_9JcmsStateERKNS0_10JcmsHandleE", ov_jcms_states);
+HOST_OVERRIDE("_ZN2nn3hid12GetJcmsStateEPNS0_9JcmsStateERKNS0_10JcmsHandleE", ov_jcms_states);
 HOST_OVERRIDE("_ZN2nn3hid18InitializeKeyboardEv", ov_initialize_keyboard);
 HOST_OVERRIDE("_ZN2nn3hid14GetMouseStatesEPNS0_10MouseStateEi", ov_mouse_states);
 HOST_OVERRIDE("_ZN2nn3hid16GetKeyboardStateEPNS0_13KeyboardStateE", ov_keyboard_state);

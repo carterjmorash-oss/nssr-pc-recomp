@@ -273,6 +273,13 @@ static void ov_set_balance(Cpu *c) {
     plat_mutex_unlock(&lock);
 }
 
+// bool nn::hid::IsUnintendedHomeButtonInputProtectionEnabled(const u32 &):
+// no Home-button protection on the host
+static void ov_home_button_protection(Cpu *c) { ret_x(c, 0); }
+
+// bool nn::chat::IsChatting(): no voice chat on the host
+static void ov_chat_is_chatting(Cpu *c) { ret_x(c, 0); }
+
 // Result nn::chat::Initialize(): no voice chat on the host
 static void ov_chat_initialize(Cpu *c) { ret_x(c, 0); }
 
@@ -516,6 +523,20 @@ static void ov_last_opened_user(Cpu *c) {
     ret_x(c, 0);
 }
 
+// Result ListQualifiedUsers(int *count, Uid *out, int max): the one local user;
+// count may be null when the caller only wants the list.
+static void ov_list_qualified_users(Cpu *c) {
+    int32_t *count = arg_p(c, 0);
+    Uid *out = arg_p(c, 1);
+    int64_t max = (int32_t)arg_x(c, 2);
+    plat_mutex_lock(&account_lock);
+    load_uid();
+    if (out && max > 0) out[0] = local;
+    plat_mutex_unlock(&account_lock);
+    if (count) *count = 1;
+    ret_x(c, 0);
+}
+
 // Result GetUserExistence(bool *out, const Uid &)
 static void ov_user_existence(Cpu *c) {
     uint8_t *out = arg_p(c, 0);
@@ -540,6 +561,23 @@ static void ov_nickname(Cpu *c) {
         memcpy(out, "Local", 5);
     }
     ret_x(c, ok ? 0 : ACCOUNT_R_INVALID);
+}
+
+// Result IsSaveDataExisting(bool *out, const Uid &) / bool IsSaveDataExisting(const Uid &):
+// the local save mount exists.
+static void ov_save_data_existing(Cpu *c) {
+    uint8_t *out = arg_p(c, 0);
+    if (out) *out = 1;
+    ret_x(c, 0);
+}
+static void ov_save_data_existing_bool(Cpu *c) { (void)c; ret_x(c, 1); }
+
+// Result LoadProfileImage(size_t *size, void *out, size_t capacity, const Uid &):
+// the local user has no profile image; size may be null.
+static void ov_load_profile_image(Cpu *c) {
+    uint64_t *size = arg_p(c, 0);
+    if (size) *size = 0;
+    ret_x(c, ACCOUNT_R_REGISTRATION_REQUIRED);
 }
 
 // ==== nn::time (time_host.c): the host clock and time zone. User and network clocks follow the host wall clock; the
@@ -889,6 +927,8 @@ HOST_OVERRIDE("_ZN2nn2oe24GetExpectedVolumeBalanceEPfS1_", ov_get_balance);
 HOST_OVERRIDE("_ZN2nn2oe24SetExpectedVolumeBalanceEff", ov_set_balance);
 HOST_OVERRIDE("_ZN2nn2oe25GetProgramTotalActiveTimeEv", ov_active_time);
 HOST_OVERRIDE("_ZN2nn2oe17GetPseudoDeviceIdEPNS_4util4UuidE", ov_pseudo_device_id);
+HOST_OVERRIDE("_ZN2nn3hid44IsUnintendedHomeButtonInputProtectionEnabledERKj", ov_home_button_protection);
+HOST_OVERRIDE("_ZN2nn4chat10IsChattingEv", ov_chat_is_chatting);
 HOST_OVERRIDE("_ZN2nn4chat10InitializeEv", ov_chat_initialize);
 HOST_OVERRIDE("_ZN2nn2oe38SetUserInactivityDetectionTimeExtendedEb", ov_inactivity_extended);
 HOST_OVERRIDE("_ZN2nn2oe44SetUserInactivityDetectionTimeExtendedUnsafeEb", ov_inactivity_extended);
@@ -929,8 +969,12 @@ HOST_OVERRIDE("_ZN2nn7account9CloseUserERKNS0_10UserHandleE", ov_close_user);
 HOST_OVERRIDE("_ZN2nn7account9GetUserIdEPNS0_3UidERKNS0_10UserHandleE", ov_user_id);
 HOST_OVERRIDE("_ZN2nn7account29LoadCachedNintendoAccountInfoEPNS0_25CachedNintendoAccountInfoERKNS0_10UserHandleEPvm", ov_cached_account);
 HOST_OVERRIDE("_ZN2nn7account17GetLastOpenedUserEPNS0_3UidE", ov_last_opened_user);
+HOST_OVERRIDE("_ZN2nn7account18ListQualifiedUsersEPiPNS0_3UidEi", ov_list_qualified_users);
 HOST_OVERRIDE("_ZN2nn7account16GetUserExistenceEPbRKNS0_3UidE", ov_user_existence);
 HOST_OVERRIDE("_ZN2nn7account11GetNicknameEPNS0_8NicknameERKNS0_3UidE", ov_nickname);
+HOST_OVERRIDE("_ZN2nn7account16LoadProfileImageEPmPvmRKNS0_3UidE", ov_load_profile_image);
+HOST_OVERRIDE("_ZN2nn2fs18IsSaveDataExistingEPbRKNS_7account3UidE", ov_save_data_existing);
+HOST_OVERRIDE("_ZN2nn2fs18IsSaveDataExistingERKNS_7account3UidE", ov_save_data_existing_bool);
 
 HOST_OVERRIDE("_ZN2nn4time10InitializeEv", ov_time_initialize);
 HOST_OVERRIDE("_ZN2nn4time8FinalizeEv", ov_time_finalize);

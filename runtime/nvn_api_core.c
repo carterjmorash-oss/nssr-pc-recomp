@@ -57,6 +57,7 @@ void nvn_guest_written(uint64_t addr, uint64_t size) {
 // between pools with memcpy. Copies below 1 KiB skip the check; the copy itself is memmove, as overlapping
 // arguments are undefined for memcpy anyway.
 static void ov_memcpy(Cpu *c) {
+    if (!c->x[0] || !c->x[1]) return;  // NSSR null memcpy guard
     uint64_t dst = arg_x(c, 0), src = arg_x(c, 1), n = arg_x(c, 2);
     if (n >= 1024) gfx_backend()->guest_read(src, n);
     memmove((void *)(uintptr_t)dst, (const void *)(uintptr_t)src, n);
@@ -346,7 +347,7 @@ NVN_API(nvnMemoryPoolFlushMappedRange) {
     if (p && off >= 0 && (uint64_t)off < p->size) nvn_pool_flushed(p, (uint64_t)off, size < p->size - (uint64_t)off ? size : p->size - (uint64_t)off);
 }
 // NVNmemoryPoolFlags nvnMemoryPoolGetFlags(const NVNmemoryPool *p)
-NVN_API(nvnMemoryPoolGetFlags) { ret_x(c, ((const pool_t *)arg_p(c, 0))->flags); }
+NVN_API(nvnMemoryPoolGetFlags) { const pool_t *p = arg_p(c, 0); ret_x(c, p ? p->flags : 0); }  // NSSR null pool guard
 // void *nvnMemoryPoolMap(const NVNmemoryPool *p): NULL for CPU_NO_ACCESS
 NVN_API(nvnMemoryPoolMap) {
     const pool_t *o = arg_p(c, 0);
@@ -479,6 +480,18 @@ NVN_API(nvnQueueFenceSync) {
     sync_t *s = arg_p(c, 1);
     s->fenced = 1;
     s->fence = nvn_fence_last();
+}
+// void nvnQueueWaitSync(NVNqueue *q, const NVNsync *s): later queue work waits for the sync;
+// host submissions complete in order, so wait for its fence here.
+NVN_API(nvnQueueWaitSync) {
+    const sync_t *s = arg_p(c, 1);
+    if (!s || s->magic != SYNC_MAGIC || !s->fenced) return;
+    const GfxBackend *b = gfx_backend();
+    if (b->fence_done() < s->fence) {
+        NVN_BLOCKING();
+        b->fence_wait(s->fence, UINT64_MAX);
+    }
+    b->cpu_synced(s->fence);
 }
 // NVNsyncWaitResult nvnSyncWait(const NVNsync *s, uint64_t timeout_ns): a sync never fenced reports a timeout at once;
 // a fenced one is released only after the back end completed that fence value
