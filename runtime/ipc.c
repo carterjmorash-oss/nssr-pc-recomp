@@ -22,10 +22,40 @@
 enum { T_CLOSE = 2, T_REQUEST = 4, T_CONTROL = 5, T_REQUEST_CTX = 6, T_CONTROL_CTX = 7, T_TIPC_CLOSE = 15,
        T_TIPC_BASE = 16 };
 
+// mii:e (Mii editor service): Resort opens it during boot. The host has no
+// Miis; log each command, zero the client's output buffers and succeed, so
+// boot continues and the log shows what was asked for.
+static void mii_handler(IpcSession *s, const IpcRequest *rq, IpcResponse *rs) {
+    (void)s;
+    rt_log("ipc: mii:e command %u (data %u bytes, x%u a%u b%u w%u)", rq->cmd,
+           rq->data_size, rq->nx, rq->na, rq->nb, rq->nw);
+    for (unsigned i = 0; i < rq->nb; i++)
+        memset(ipc_guest(rq->b[i].addr, rq->b[i].size), 0, rq->b[i].size);
+    for (unsigned i = 0; i < rq->nw; i++)
+        memset(ipc_guest(rq->w[i].addr, rq->w[i].size), 0, rq->w[i].size);
+    if (rq->cmd == 0) rs->move[rs->nmove++] = 0;   // database object
+    rs->result = 0;
+}
+
+// pl:u (shared fonts): Resort opens it during boot. The host has no shared
+// fonts; log each command, zero output buffers and succeed for now.
+static void pl_handler(IpcSession *s, const IpcRequest *rq, IpcResponse *rs) {
+    (void)s;
+    rt_log("ipc: pl:u command %u (data %u bytes, x%u a%u b%u w%u)", rq->cmd,
+           rq->data_size, rq->nx, rq->na, rq->nb, rq->nw);
+    for (unsigned i = 0; i < rq->nb; i++)
+        memset(ipc_guest(rq->b[i].addr, rq->b[i].size), 0, rq->b[i].size);
+    for (unsigned i = 0; i < rq->nw; i++)
+        memset(ipc_guest(rq->w[i].addr, rq->w[i].size), 0, rq->w[i].size);
+    rs->result = 0;
+}
+
 // Services sm: hands out. Anything else is a named fatal.
 static const struct { const char *name; IpcHandler handler; } services[] = {
     {"audren:u", audren_manager_handler},
     {"aud:u", aud_user_handler},   // Switch 2: the way the SDK reaches audren:u
+    {"mii:e", mii_handler},
+    {"pl:u", pl_handler},
 };
 
 static volatile int32_t g_live;
@@ -199,9 +229,35 @@ static void respond(uint32_t *m, int tipc, const IpcResponse *rs) {
     memcpy(m, out, IPC_MSG_BYTES);
 }
 
-// CMIF control requests. Domains are not implemented: MNG boots 1.2.1 without them.
+// Domain response: CmifDomainOutHeader {u32 out_object_count} padded to 16,
+// the CMIF out header, data, then out object ids (moved handles become ids).
+static void respond_domain(uint32_t *m, const IpcResponse *rs) {
+    static volatile int32_t next_id = 2;
+    uint32_t out[IPC_MSG_BYTES / 4];
+    memset(out, 0, sizeof out);
+    uint8_t *payload = (uint8_t *)out + 16;
+    uint32_t count = rs->nmove;
+    memcpy(payload, &count, 4);
+    uint32_t h[4] = {CMIF_OUT_MAGIC, 0, rs->result, 0};
+    memcpy(payload + 16, h, 16);
+    memcpy(payload + 32, rs->data, rs->data_size);
+    uint32_t *ids = (uint32_t *)(payload + 32 + rs->data_size);
+    for (unsigned i = 0; i < count; i++)
+        ids[i] = (uint32_t)plat_inc32(&next_id);
+    unsigned used = 32 + rs->data_size + count * 4;
+    out[1] = ((used + 16 + 3) / 4) & 0x3ff;
+    memcpy(m, out, IPC_MSG_BYTES);
+}
+
+// CMIF control requests.
 static void control(IpcSession *s, const IpcRequest *rq, IpcResponse *rs) {
     switch (rq->cmd) {
+    case 0: {   // ConvertCurrentObjectToDomain: this object becomes domain object 1
+        s->state = (void *)(uintptr_t)1;
+        uint32_t id = 1;
+        IPC_OUT(rs, id);
+        return;
+    }
     case 3: { uint16_t n = POINTER_BUFFER_SIZE; IPC_OUT(rs, n); return; }   // QueryPointerBufferSize
     case 2: case 4: rs->move[rs->nmove++] = session_clone(s); return;          // CloneCurrentObject(Ex)
     default:
@@ -227,6 +283,31 @@ static void dispatch(IpcSession *s, uint32_t *m) {
         rq.data_size = (uint32_t)(end - bytes);
     } else if (rq.type == T_REQUEST || rq.type == T_REQUEST_CTX || rq.type == T_CONTROL || rq.type == T_CONTROL_CTX) {
         const uint8_t *payload = (const uint8_t *)m + (((bytes - (const uint8_t *)m) + 15) & ~15);
+        if (s->state == (void *)(uintptr_t)1 && (rq.type == T_REQUEST || rq.type == T_REQUEST_CTX)) {
+            // Domain message: CmifDomainInHeader {u8 type, u8 in_object_count,
+            // u16 data_size, u32 object_id}, in object ids, padding to 16,
+            // then the CMIF header. Type 2 closes a virtual handle.
+            unsigned in_objects = payload[1];
+            const uint8_t *cmif = payload + ((8 + in_objects * 4 + 15) & ~15u);
+            if (payload[0] == 2) {
+                IpcResponse empty;
+                memset(&empty, 0, sizeof empty);
+                respond_domain(m, &empty);
+                return;
+            }
+            uint32_t h[4];
+            memcpy(h, cmif, 16);
+            if (h[0] != CMIF_IN_MAGIC) {
+                ipc_backtrace();
+                rt_fatal("ipc: %s: domain CMIF magic %#x", s->name, h[0]);
+            }
+            rq.cmd = h[2];
+            rq.data = cmif + 16;
+            rq.data_size = cmif + 16 <= end ? (uint32_t)(end - cmif - 16) : 0;
+            s->handler(s, &rq, &rs);
+            respond_domain(m, &rs);
+            return;
+        }
         uint32_t h[4];
         memcpy(h, payload, 16);
         if (h[0] != CMIF_IN_MAGIC) {
