@@ -6,7 +6,7 @@ This project is forked from [DKB Recomp](https://github.com/Lucas-blip-png/dkb-p
 
 This is an AI-assisted project, like DKB Recomp.
 
-> **Status:** Early development. This is not playable yet and there is no release. The game currently boots to `nnMain`, mounts RomFS, initializes the NVN graphics device, and opens a window, then crashes during early graphics/resource initialization.
+> **Status:** Early development. This is not playable yet and there is no release. The game currently boots past graphics, audio, Mii, font, voice-chat, save-data, and RAM-disk initialization, starts drawing, and stays on the loading screen while working through boot tasks. It has not reached the title screen yet.
 
 ## Important
 
@@ -35,6 +35,7 @@ No game files are included, and none ever will be. You will need your own copy o
 - [x] Boot to `nnMain` and RomFS mount
 - [x] Reach the first NVN 2 graphics calls
 - [x] Open a game window
+- [x] Boot past early system services to the loading screen
 - [ ] Add the Resort target
 - [ ] Render the title screen
 - [ ] Add motion-controller mapping and calibration
