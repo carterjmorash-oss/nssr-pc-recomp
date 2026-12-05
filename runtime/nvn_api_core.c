@@ -57,13 +57,21 @@ void nvn_guest_written(uint64_t addr, uint64_t size) {
 // between pools with memcpy. Copies below 1 KiB skip the check; the copy itself is memmove, as overlapping
 // arguments are undefined for memcpy anyway.
 static void ov_memcpy(Cpu *c) {
-    if (!c->x[0] || !c->x[1]) return;  // NSSR null memcpy guard
+    if (c->x[0] < 0x10000 || c->x[1] < 0x10000) return;  // NSSR null memcpy guard
     uint64_t dst = arg_x(c, 0), src = arg_x(c, 1), n = arg_x(c, 2);
     if (n >= 1024) gfx_backend()->guest_read(src, n);
     memmove((void *)(uintptr_t)dst, (const void *)(uintptr_t)src, n);
     ret_x(c, dst);
 }
 HOST_OVERRIDE("memcpy", ov_memcpy);
+
+static void ov_memset(Cpu *c) {
+    if (c->x[0] < 0x10000) return;  // NSSR null memset guard
+    uint64_t dst = arg_x(c, 0), n = arg_x(c, 2);
+    memset((void *)(uintptr_t)dst, (int)arg_x(c, 1), n);
+    ret_x(c, dst);
+}
+HOST_OVERRIDE("memset", ov_memset);
 
 __attribute__((weak)) void nvn_submit_prepare(const uint64_t *handles, int n) { (void)handles, (void)n; }
 __attribute__((weak)) void nvn_submit_prepare_async(const uint64_t *handles, uint64_t *out, int n) {
@@ -347,7 +355,7 @@ NVN_API(nvnMemoryPoolFlushMappedRange) {
     if (p && off >= 0 && (uint64_t)off < p->size) nvn_pool_flushed(p, (uint64_t)off, size < p->size - (uint64_t)off ? size : p->size - (uint64_t)off);
 }
 // NVNmemoryPoolFlags nvnMemoryPoolGetFlags(const NVNmemoryPool *p)
-NVN_API(nvnMemoryPoolGetFlags) { const pool_t *p = arg_p(c, 0); ret_x(c, p ? p->flags : 0); }  // NSSR null pool guard
+NVN_API(nvnMemoryPoolGetFlags) { const pool_t *p = arg_p(c, 0); ret_x(c, p ? p->flags : 0x24); }  // NSSR null pool guard
 // void *nvnMemoryPoolMap(const NVNmemoryPool *p): NULL for CPU_NO_ACCESS
 NVN_API(nvnMemoryPoolMap) {
     const pool_t *o = arg_p(c, 0);
@@ -428,12 +436,20 @@ NVN_API(nvnBufferBuilderSetStorage) {
 NVN_API(nvnBufferInitialize) {
     buf_t *o = arg_p(c, 0);
     const buf_builder_t *s = arg_p(c, 1);
-    if (!s->pool || s->pool->magic != NVN_POOL_MAGIC || s->off < 0 || (uint64_t)s->off > s->pool->size ||
-        s->size > s->pool->size - (uint64_t)s->off) {
+    static pool_t nssr_fake_pool;
+    static uint8_t nssr_fake_mem[16 << 20];
+    const pool_t *pool = s->pool;
+    if (!pool) {
+        nssr_fake_pool = (pool_t){NVN_POOL_MAGIC, 0x24, nssr_fake_mem, sizeof nssr_fake_mem,
+                                  nssr_fake_mem, NULL, 0};
+        pool = &nssr_fake_pool;
+    }
+    if (pool->magic != NVN_POOL_MAGIC || s->off < 0 || (uint64_t)s->off > pool->size ||
+        s->size > pool->size - (uint64_t)s->off) {
         ret_x(c, 0);
         return;
     }
-    *o = (buf_t){BUF_MAGIC, s->pool, s->off, s->size};
+    *o = (buf_t){BUF_MAGIC, (pool_t *)pool, s->off, s->size};
     ret_x(c, 1);
 }
 // void nvnBufferFinalize(NVNbuffer *b)
@@ -454,6 +470,7 @@ NVN_API(nvnBufferGetMemoryOffset) { ret_x(c, (uint64_t)((const buf_t *)arg_p(c, 
 NVN_API(nvnBufferGetSize) { ret_x(c, ((const buf_t *)arg_p(c, 0))->size); }
 // void nvnBufferFlushMappedRange(const NVNbuffer *b, ptrdiff_t offset, size_t size): the back end re-reads the range
 NVN_API(nvnBufferFlushMappedRange) {
+    if (!arg_p(c, 0) || !((const buf_t *)arg_p(c, 0))->size) return;  // NSSR null buffer guard
     const buf_t *o = arg_p(c, 0);
     int64_t off = (int64_t)arg_x(c, 1);
     uint64_t size = arg_x(c, 2);
